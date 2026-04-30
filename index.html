@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EV Commute Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #111318;
+  --paper:    #1c1f26;
+  --ink:      #eeeae2;
+  --ink2:     #a8a39a;
+  --ink3:     #5a5750;
+  --rule:     #2a2d35;
+  --rule2:    #343740;
+  --green:    #4ade80;
+  --green-bg: #0d2b1a;
+  --amber:    #fbbf24;
+  --amber-bg: #2b1f08;
+  --red:      #f87171;
+  --red-bg:   #2b0f0f;
+  --serif:    'Instrument Serif', Georgia, serif;
+  --sans:     'Inter', system-ui, sans-serif;
+  --radius:   4px;
+  --shadow:   0 1px 3px rgba(0,0,0,0.4), 0 1px 2px rgba(0,0,0,0.3);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.5), 0 2px 4px rgba(0,0,0,0.3);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+
+.page {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 48px 24px 80px;
+}
+
+/* ── Loading overlay ─────────────────────────────────────────── */
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  z-index: 100;
+  transition: opacity 0.3s;
+}
+#loading-overlay.hidden { opacity: 0; pointer-events: none; }
+.spinner {
+  width: 28px; height: 28px;
+  border: 2px solid var(--rule2);
+  border-top-color: var(--ink2);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 12px; color: var(--ink3); letter-spacing: 0.06em; }
+
+/* ── Header ─────────────────────────────────────────────────── */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 40px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--ink);
+}
+.eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  margin-bottom: 6px;
+}
+.page-title {
+  font-family: var(--serif);
+  font-size: 2.2rem;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.page-title em { font-style: italic; color: var(--ink2); }
+.header-meta {
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink3);
+  line-height: 2;
+}
+.header-meta strong { color: var(--ink); font-weight: 600; }
+.sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--ink3);
+  margin-top: 4px;
+}
+.sync-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--ink3);
+  transition: background 0.3s;
+}
+.sync-dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.sync-dot.saving { background: var(--amber); animation: pulse 1s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* ── Section labels ──────────────────────────────────────────── */
+.section-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* ── Cards ───────────────────────────────────────────────────── */
+.card {
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+  margin-bottom: 16px;
+}
+.card-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+@media (max-width: 560px) { .card-row { grid-template-columns: 1fr; } }
+
+/* ── Form ────────────────────────────────────────────────────── */
+.field { margin-bottom: 16px; }
+.field:last-child { margin-bottom: 0; }
+.field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink2);
+  margin-bottom: 6px;
+}
+input[type="number"], input[type="month"] {
+  width: 100%;
+  border: 1px solid var(--rule2);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  padding: 9px 12px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  -moz-appearance: textfield;
+}
+input::-webkit-inner-spin-button,
+input::-webkit-outer-spin-button { -webkit-appearance: none; }
+input:focus {
+  border-color: var(--ink2);
+  background: var(--rule);
+  box-shadow: 0 0 0 3px rgba(238,234,226,0.06);
+}
+input::placeholder { color: var(--ink3); }
+
+.fixed-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg);
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.fixed-pill small { font-weight: 400; color: var(--ink3); font-size: 11px; }
+
+.input-with-btn { display: flex; gap: 8px; align-items: center; }
+.input-with-btn input { flex: 1; }
+
+.btn-add {
+  height: 38px;
+  padding: 0 18px;
+  background: var(--ink);
+  color: #111318;
+  border: none;
+  border-radius: var(--radius);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: opacity 0.15s;
+}
+.btn-add:hover { opacity: 0.75; }
+
+/* ── Log table ───────────────────────────────────────────────── */
+.log-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.log-table th {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  text-align: left;
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.log-table th.r { text-align: right; }
+.log-table td {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+.log-table tbody tr:last-child td { border-bottom: none; }
+.log-table tbody tr:hover td { background: var(--bg); }
+.log-table .r { text-align: right; }
+.log-table .mono { font-variant-numeric: tabular-nums; }
+.log-table .dim { color: var(--ink3); font-size: 12px; }
+.log-empty {
+  text-align: center;
+  padding: 28px 0;
+  color: var(--ink3);
+  font-style: italic;
+  font-size: 13px;
+}
+.btn-del {
+  background: none;
+  border: none;
+  color: var(--ink3);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  transition: color 0.15s, background 0.15s;
+  display: block;
+  margin-left: auto;
+}
+.btn-del:hover { color: var(--red); background: var(--red-bg); }
+
+/* ── Summary ─────────────────────────────────────────────────── */
+.summary-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 48px;
+  align-items: center;
+}
+@media (max-width: 500px) { .summary-grid { grid-template-columns: 1fr; gap: 24px 0; } }
+
+.big-number-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  margin-bottom: 4px;
+}
+.big-number {
+  font-family: var(--serif);
+  font-size: 3.4rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.big-number sub {
+  font-family: var(--sans);
+  font-size: 1rem;
+  vertical-align: baseline;
+  color: var(--ink2);
+  font-weight: 300;
+  margin-left: 2px;
+}
+.progress-bar {
+  height: 2px;
+  background: var(--rule);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 10px;
+  width: 200px;
+  max-width: 100%;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--ink2);
+  transition: width 0.4s ease;
+}
+.stat-list { display: flex; flex-direction: column; }
+.stat-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  gap: 16px;
+}
+.stat-item:last-child { border-bottom: none; padding-bottom: 0; }
+.stat-item .lbl { color: var(--ink2); }
+.stat-item .val { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+
+.btn-save {
+  width: 100%;
+  margin-top: 24px;
+  padding: 12px;
+  background: var(--ink);
+  color: #111318;
+  border: none;
+  border-radius: var(--radius);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.btn-save:hover:not(:disabled) { opacity: 0.75; }
+.btn-save:disabled { opacity: 0.28; cursor: not-allowed; }
+
+/* ── History ─────────────────────────────────────────────────── */
+.section-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.section-bar .section-label { margin: 0; padding: 0; border: none; }
+
+.hist-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.hist-table th {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.hist-table th.r { text-align: right; }
+.hist-table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+.hist-table tbody tr:last-child td { border-bottom: none; }
+.hist-table tbody tr:hover td { background: var(--bg); }
+.hist-table .r { text-align: right; }
+.hist-month { font-weight: 500; }
+.hist-kwh {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.badge-green { background: var(--green-bg); color: var(--green); }
+.badge-amber { background: var(--amber-bg); color: var(--amber); }
+
+.hist-empty {
+  text-align: center;
+  padding: 36px 0;
+  color: var(--ink3);
+  font-style: italic;
+  font-size: 13px;
+}
+
+hr.divider {
+  border: none;
+  border-top: 1px solid var(--rule);
+  margin: 32px 0 24px;
+}
+
+/* ── Toast ───────────────────────────────────────────────────── */
+#toast {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%) translateY(70px);
+  background: var(--paper);
+  border: 1px solid var(--rule2);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  padding: 10px 22px;
+  border-radius: 20px;
+  box-shadow: var(--shadow-md);
+  transition: transform 0.28s cubic-bezier(.34,1.4,.64,1);
+  z-index: 999;
+  pointer-events: none;
+}
+#toast.show { transform: translateX(-50%) translateY(0); }
+#toast.warn { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+#toast.ok   { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+
+@keyframes rowIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+.row-in { animation: rowIn 0.18s ease forwards; }
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Connecting to database…</div>
+</div>
+
+<div class="page">
+
+  <header class="page-header">
+    <div>
+      <div class="eyebrow">Personal Energy Dashboard</div>
+      <h1 class="page-title">EV Commute <em>Tracker</em></h1>
+    </div>
+    <div class="header-meta">
+      <div>Round trip &nbsp;<strong>74 km</strong></div>
+      <div id="header-month" style="color:var(--ink);font-weight:500;">—</div>
+      <div class="sync-status">
+        <div class="sync-dot" id="sync-dot"></div>
+        <span id="sync-label">Connecting…</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Input -->
+  <div class="section-label">Log Work Days</div>
+  <div class="card-row">
+    <div class="card">
+      <div class="field">
+        <label>Month</label>
+        <input type="month" id="month-input">
+      </div>
+      <div class="field">
+        <label>Round Trip</label>
+        <div class="fixed-pill">74 km <small>fixed</small></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="field">
+        <label>Number of Work Days</label>
+        <input type="number" id="num-days" placeholder="e.g. 5" min="1" max="31" step="1">
+      </div>
+      <div class="field">
+        <label>Consumption — kWh / 100 km</label>
+        <div class="input-with-btn">
+          <input type="number" id="kwh-rate" placeholder="e.g. 16.5" min="0" step="0.1">
+          <button class="btn-add" onclick="addTrips()">Add</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <div class="section-label">Entries — <span id="trip-count">0</span> days logged</div>
+    <table class="log-table">
+      <thead>
+        <tr>
+          <th style="width:32px;">#</th>
+          <th>Days</th>
+          <th class="r">kWh / 100 km</th>
+          <th class="r">Distance</th>
+          <th class="r">Energy</th>
+          <th style="width:36px;"></th>
+        </tr>
+      </thead>
+      <tbody id="trip-list">
+        <tr><td colspan="6" class="log-empty">No entries yet — add work days above.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Summary -->
+  <div class="card">
+    <div class="section-label">Monthly Summary</div>
+    <div class="summary-grid">
+      <div>
+        <div class="big-number-label">Total Consumption</div>
+        <div class="big-number" id="total-kwh">0.00<sub>kWh</sub></div>
+        <div class="progress-bar"><div class="progress-fill" id="bar-fill" style="width:0%"></div></div>
+      </div>
+      <div class="stat-list">
+        <div class="stat-item"><span class="lbl">Work days</span><span class="val" id="sum-days">—</span></div>
+        <div class="stat-item"><span class="lbl">Total distance</span><span class="val" id="sum-km">—</span></div>
+        <div class="stat-item"><span class="lbl">Avg. consumption</span><span class="val" id="sum-avg">—</span></div>
+      </div>
+    </div>
+    <button class="btn-save" id="btn-save" onclick="saveMonth()" disabled>Save Month to Records</button>
+  </div>
+
+  <hr class="divider">
+
+  <!-- History -->
+  <div class="section-bar">
+    <div class="section-label">Monthly Records</div>
+  </div>
+  <div class="card" style="padding:0;overflow:hidden;">
+    <div id="history-wrap"><p class="hist-empty">Loading records…</p></div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import {
+    getFirestore, collection, doc,
+    setDoc, deleteDoc, onSnapshot, query, orderBy
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  // ── Firebase init ──────────────────────────────────────────────
+  const firebaseConfig = {
+    apiKey: "AIzaSyAknZwZKjwm04y5yD-p29tTtiLhcIqaWOA",
+    authDomain: "ev-kw-tracker.firebaseapp.com",
+    projectId: "ev-kw-tracker",
+    storageBucket: "ev-kw-tracker.firebasestorage.app",
+    messagingSenderId: "1061714905975",
+    appId: "1:1061714905975:web:8c619471c01d589de86f72"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db  = getFirestore(app);
+  const recordsCol = collection(db, 'monthly_records');
+
+  // ── State ──────────────────────────────────────────────────────
+  const KM = 74;
+  let trips   = [];
+  let history = [];
+
+  // ── Live sync from Firestore ───────────────────────────────────
+  const q = query(recordsCol, orderBy('month', 'desc'));
+  onSnapshot(q, (snapshot) => {
+    history = snapshot.docs.map(d => d.data());
+    renderHistory();
+    setSyncStatus('live');
+    hideLoader();
+  }, (err) => {
+    console.error(err);
+    setSyncStatus('error');
+    hideLoader();
+    toast('Could not connect to database', true);
+  });
+
+  // ── UI helpers ─────────────────────────────────────────────────
+  function hideLoader() {
+    document.getElementById('loading-overlay').classList.add('hidden');
+  }
+
+  function setSyncStatus(state) {
+    const dot   = document.getElementById('sync-dot');
+    const label = document.getElementById('sync-label');
+    if (state === 'live')   { dot.className = 'sync-dot live';   label.textContent = 'Live'; }
+    if (state === 'saving') { dot.className = 'sync-dot saving'; label.textContent = 'Saving…'; }
+    if (state === 'error')  { dot.className = 'sync-dot';        label.textContent = 'Offline'; }
+  }
+
+  // ── Init ───────────────────────────────────────────────────────
+  function init() {
+    const now = new Date();
+    document.getElementById('month-input').value =
+      `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+    document.getElementById('month-input').addEventListener('change', syncHeaderMonth);
+    syncHeaderMonth();
+    renderTrips();
+    updateSummary();
+  }
+
+  function syncHeaderMonth() {
+    const val = document.getElementById('month-input').value;
+    if (!val) return;
+    const [y, m] = val.split('-');
+    document.getElementById('header-month').textContent =
+      new Date(y, m-1, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
+  }
+
+  // ── Add trips ──────────────────────────────────────────────────
+  window.addTrips = function() {
+    const days = parseInt(document.getElementById('num-days').value);
+    const rate = parseFloat(document.getElementById('kwh-rate').value);
+    if (!days || days < 1) { toast('Enter number of work days', true); return; }
+    if (!rate || rate <= 0) { toast('Enter a valid kWh/100km rate', true); return; }
+    trips.push({ days, rate });
+    document.getElementById('num-days').value = '';
+    document.getElementById('kwh-rate').value = '';
+    document.getElementById('num-days').focus();
+    renderTrips();
+    updateSummary();
+  };
+
+  window.removeTrip = function(i) {
+    trips.splice(i, 1);
+    renderTrips();
+    updateSummary();
+  };
+
+  // ── Render trips ───────────────────────────────────────────────
+  function renderTrips() {
+    const tbody    = document.getElementById('trip-list');
+    const totalDays = trips.reduce((s,t) => s + t.days, 0);
+    document.getElementById('trip-count').textContent = totalDays;
+    if (!trips.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="log-empty">No entries yet — add work days above.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = trips.map((t, i) => {
+      const km  = KM * t.days;
+      const kwh = km * t.rate / 100;
+      return `<tr class="row-in">
+        <td class="dim">${i+1}</td>
+        <td class="mono">${t.days} day${t.days>1?'s':''}</td>
+        <td class="mono r">${t.rate.toFixed(1)}</td>
+        <td class="mono r">${km.toLocaleString()} km</td>
+        <td class="mono r"><strong>${kwh.toFixed(2)} kWh</strong></td>
+        <td><button class="btn-del" onclick="removeTrip(${i})" title="Remove">×</button></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // ── Summary ────────────────────────────────────────────────────
+  function updateSummary() {
+    const totalDays = trips.reduce((s,t) => s + t.days, 0);
+    const totalKm   = totalDays * KM;
+    const totalKwh  = trips.reduce((s,t) => s + KM * t.days * t.rate / 100, 0);
+    const avgRate   = totalDays > 0 ? trips.reduce((s,t) => s + t.rate * t.days, 0) / totalDays : 0;
+    document.getElementById('total-kwh').innerHTML = `${totalKwh.toFixed(2)}<sub>kWh</sub>`;
+    document.getElementById('sum-days').textContent = totalDays || '—';
+    document.getElementById('sum-km').textContent   = totalDays ? `${totalKm.toLocaleString()} km` : '—';
+    document.getElementById('sum-avg').textContent  = totalDays ? `${avgRate.toFixed(1)} kWh/100km` : '—';
+    document.getElementById('bar-fill').style.width = Math.min(100, totalKwh / 5) + '%';
+    document.getElementById('btn-save').disabled = totalDays === 0;
+  }
+
+  // ── Save month to Firestore ────────────────────────────────────
+  window.saveMonth = async function() {
+    const monthVal  = document.getElementById('month-input').value;
+    if (!monthVal) { toast('Select a month first', true); return; }
+    const totalDays = trips.reduce((s,t) => s + t.days, 0);
+    if (!totalDays) return;
+
+    const totalKm  = totalDays * KM;
+    const totalKwh = trips.reduce((s,t) => s + KM * t.days * t.rate / 100, 0);
+    const avgRate  = trips.reduce((s,t) => s + t.rate * t.days, 0) / totalDays;
+    const record   = { month: monthVal, days: totalDays, totalKm, totalKwh, avgRate };
+
+    setSyncStatus('saving');
+    try {
+      await setDoc(doc(recordsCol, monthVal), record);
+      trips = [];
+      renderTrips();
+      updateSummary();
+      toast('Month saved to cloud ☁️', false, true);
+    } catch(e) {
+      console.error(e);
+      toast('Save failed — check connection', true);
+      setSyncStatus('error');
+    }
+  };
+
+  // ── Render history ─────────────────────────────────────────────
+  function renderHistory() {
+    const wrap = document.getElementById('history-wrap');
+    if (!history.length) {
+      wrap.innerHTML = '<p class="hist-empty">No records yet. Save your first month above.</p>';
+      return;
+    }
+    const allAvg = history.reduce((s,h) => s + h.avgRate, 0) / history.length;
+    const rows = history.map((h, i) => {
+      const [y, m] = h.month.split('-');
+      const name = new Date(y, m-1, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
+      const eff  = h.avgRate <= allAvg;
+      return `<tr class="row-in">
+        <td class="hist-month">${name}</td>
+        <td class="mono r">${h.days}</td>
+        <td class="mono r">${h.totalKm.toLocaleString()} km</td>
+        <td class="r"><span class="badge ${eff ? 'badge-green' : 'badge-amber'}">${h.avgRate.toFixed(1)} kWh/100</span></td>
+        <td class="r"><span class="hist-kwh">${h.totalKwh.toFixed(2)}</span> <span style="font-size:11px;color:var(--ink3)">kWh</span></td>
+        <td><button class="btn-del" onclick="deleteRecord('${h.month}')" title="Delete">×</button></td>
+      </tr>`;
+    }).join('');
+
+    wrap.innerHTML = `<table class="hist-table">
+      <thead><tr>
+        <th>Month</th>
+        <th class="r">Days</th>
+        <th class="r">Distance</th>
+        <th class="r">Avg Rate</th>
+        <th class="r">Consumption</th>
+        <th style="width:40px;"></th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  }
+
+  // ── Delete from Firestore ──────────────────────────────────────
+  window.deleteRecord = async function(monthId) {
+    if (!confirm('Delete this record?')) return;
+    setSyncStatus('saving');
+    try {
+      await deleteDoc(doc(recordsCol, monthId));
+    } catch(e) {
+      toast('Delete failed', true);
+      setSyncStatus('error');
+    }
+  };
+
+  // ── Toast ──────────────────────────────────────────────────────
+  window.toast = function(msg, warn=false, ok=false) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className = 'show' + (warn ? ' warn' : ok ? ' ok' : '');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.className = '', 2800);
+  };
+
+  init();
+</script>
+</body>
+</html>

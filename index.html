@@ -108,6 +108,12 @@ input:focus { border-color: var(--ink2); background: var(--rule); box-shadow: 0 
 input::placeholder { color: var(--ink3); }
 .fixed-pill { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--bg); padding: 9px 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
 .fixed-pill small { font-weight: 400; color: var(--ink3); font-size: 11px; }
+.btn-edit-km { background: none; border: 1px solid var(--rule2); border-radius: var(--radius); color: var(--ink2); font-family: var(--sans); font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 10px; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+.btn-edit-km:hover { border-color: var(--ink); color: var(--ink); }
+.btn-cancel-km { background: none; border: none; color: var(--ink3); font-family: var(--sans); font-size: 11px; cursor: pointer; padding: 0 8px; text-decoration: underline; }
+.btn-cancel-km:hover { color: var(--ink); }
+.km-edit-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.km-edit-row input { flex: 1; }
 .input-with-btn { display: flex; gap: 8px; align-items: center; }
 .input-with-btn input { flex: 1; }
 .btn-add { height: 38px; padding: 0 18px; background: var(--ink); color: #111318; border: none; border-radius: var(--radius); font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: opacity 0.15s; }
@@ -228,7 +234,7 @@ hr.divider { border: none; border-top: 1px solid var(--rule); margin: 32px 0 24p
     </div>
     <div class="header-right">
       <div class="header-meta">
-        <div>Round trip &nbsp;<strong>74 km</strong></div>
+        <div>Round trip &nbsp;<strong id="header-km">74 km</strong></div>
         <div id="header-month" style="color:var(--ink);font-weight:500;">—</div>
       </div>
       <div class="sync-status">
@@ -255,7 +261,18 @@ hr.divider { border: none; border-top: 1px solid var(--rule); margin: 32px 0 24p
     <div class="card-row">
       <div class="card">
         <div class="field"><label>Month</label><input type="month" id="month-input"></div>
-        <div class="field"><label>Round Trip</label><div class="fixed-pill">74 km <small>fixed</small></div></div>
+        <div class="field">
+          <label>Round Trip</label>
+          <div class="fixed-pill" id="km-display">
+            <span id="km-value-display">74 km</span>
+            <button class="btn-edit-km" onclick="toggleEditKm()" id="btn-edit-km">Edit</button>
+          </div>
+          <div class="km-edit-row" id="km-edit-row" style="display:none;">
+            <input type="number" id="km-input" value="74" min="1" step="1" placeholder="km">
+            <button class="btn-add" onclick="saveKm()" style="height:38px;padding:0 14px;">Save</button>
+            <button class="btn-cancel-km" onclick="cancelEditKm()">Cancel</button>
+          </div>
+        </div>
       </div>
       <div class="card">
         <div class="field"><label>Number of Work Days</label><input type="number" id="num-days" placeholder="e.g. 5" min="1" max="31" step="1"></div>
@@ -338,7 +355,33 @@ hr.divider { border: none; border-top: 1px solid var(--rule); margin: 32px 0 24p
   const auth     = getAuth(app);
   const provider = new GoogleAuthProvider();
 
-  const KM = 74;
+  let KM = parseInt(localStorage.getItem('ev_km') || '74');
+
+  window.toggleEditKm = function() {
+    document.getElementById('km-edit-row').style.display = 'flex';
+    document.getElementById('km-display').style.display = 'none';
+    document.getElementById('km-input').value = KM;
+    document.getElementById('km-input').focus();
+  };
+
+  window.cancelEditKm = function() {
+    document.getElementById('km-edit-row').style.display = 'none';
+    document.getElementById('km-display').style.display = 'flex';
+  };
+
+  window.saveKm = function() {
+    const val = parseInt(document.getElementById('km-input').value);
+    if (!val || val < 1) { showToast('Enter a valid distance', true); return; }
+    KM = val;
+    try { localStorage.setItem('ev_km', KM); } catch(e) {}
+    document.getElementById('km-value-display').textContent = KM + ' km';
+    document.getElementById('km-edit-row').style.display = 'none';
+    document.getElementById('km-display').style.display = 'flex';
+    // Also update header
+    const hkm = document.getElementById('header-km'); if (hkm) hkm.textContent = KM + ' km';
+    renderTrips(); updateSummary();
+    showToast('Distance updated to ' + KM + ' km');
+  };
   let trips = [], history = [], selectedYear = null, unsubscribe = null;
 
   // ── Auth ───────────────────────────────────────────────────────
@@ -415,6 +458,8 @@ hr.divider { border: none; border-top: 1px solid var(--rule); margin: 32px 0 24p
   function init() {
     const now = new Date();
     document.getElementById('month-input').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+    document.getElementById('km-value-display').textContent = KM + ' km';
+    const hkm = document.getElementById('header-km'); if (hkm) hkm.textContent = KM + ' km';
     document.getElementById('month-input').addEventListener('change', syncHeaderMonth);
     syncHeaderMonth(); renderTrips(); updateSummary();
   }

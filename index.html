@@ -579,6 +579,7 @@ hr.divider {
     renderHistory();
     setSyncStatus('live');
     hideLoader();
+    syncHeaderMonth(); // refresh summary for currently selected month
   }, (err) => {
     console.error(err);
     setSyncStatus('error');
@@ -616,6 +617,31 @@ hr.divider {
     const [y, m] = val.split('-');
     document.getElementById('header-month').textContent =
       new Date(y, m-1, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
+
+    // Load existing record for this month into summary if it exists
+    const existing = history.find(h => h.month === val);
+    if (existing) {
+      trips = [];
+      document.getElementById('total-kwh').innerHTML = `${existing.totalKwh.toFixed(2)}<sub>kWh</sub>`;
+      document.getElementById('sum-days').textContent = existing.days;
+      document.getElementById('sum-km').textContent   = `${existing.totalKm.toLocaleString()} km`;
+      document.getElementById('sum-avg').textContent  = `${existing.avgRate.toFixed(1)} kWh/100km`;
+      document.getElementById('bar-fill').style.width = Math.min(100, existing.totalKwh / 5) + '%';
+      document.getElementById('btn-save').disabled = false;
+      document.getElementById('trip-count').textContent = existing.days;
+      document.getElementById('trip-list').innerHTML = `<tr>
+        <td class="dim">saved</td>
+        <td class="mono">${existing.days} days</td>
+        <td class="mono r">${existing.avgRate.toFixed(1)}</td>
+        <td class="mono r">${existing.totalKm.toLocaleString()} km</td>
+        <td class="mono r"><strong>${existing.totalKwh.toFixed(2)} kWh</strong></td>
+        <td></td>
+      </tr>`;
+    } else {
+      trips = [];
+      renderTrips();
+      updateSummary();
+    }
   }
 
   // ── Add trips ──────────────────────────────────────────────────
